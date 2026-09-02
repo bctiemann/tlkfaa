@@ -310,7 +310,10 @@ CHARACTERS_PER_PAGE = 50
 PICTURES_PER_CHARACTER_PAGE = 50
 PMS_PER_PAGE = 20
 MIN_PICTURES_TO_HIDE_GUIDELINES = 2
-MIN_PICTURES_FOR_DRAWPILE = 2
+# Approved (not pending) pictures a user needs before they can launch
+# Sketcher at all - enforced in User.can_use_sketcher, checked by every
+# sketcher.views token-minting view.
+MIN_PICTURES_FOR_SKETCHER = 2
 MAX_PICTURE_TITLE_CHARS = 750
 MAX_UPLOAD_WIDTH = 2000
 MAX_UPLOAD_HEIGHT = 2000

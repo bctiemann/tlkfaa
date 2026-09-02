@@ -547,6 +547,14 @@ class User(AbstractUser):
     def can_post_prompts(self):
         return self.can_comment and self.num_pictures > 3
 
+    @property
+    def can_use_sketcher(self):
+        # num_pictures only counts approved pictures (refreshed by
+        # publish_pending, never by the pending-upload path itself), so
+        # this is already an "approved pictures" check, not a raw upload
+        # count.
+        return self.num_pictures >= settings.MIN_PICTURES_FOR_SKETCHER
+
     def create_dir(self):
         try:
             os.mkdir(self.absolute_dir_name)

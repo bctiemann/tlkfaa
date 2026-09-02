@@ -32,6 +32,24 @@ class SketcherLaunchRedirect(HttpResponseRedirect):
     allowed_schemes = HttpResponseRedirect.allowed_schemes + ['sketcher']
 
 
+def _not_enough_pictures_message():
+    return 'You need at least {0} approved pictures in your gallery before you can use Sketcher.'.format(
+        settings.MIN_PICTURES_FOR_SKETCHER,
+    )
+
+
+class NotEnoughPicturesForSketcher(HttpResponse):
+    """
+    Returned instead of minting a token when the user doesn't yet have
+    enough approved pictures (User.can_use_sketcher / settings.
+    MIN_PICTURES_FOR_SKETCHER) - a plain explanatory page rather than a
+    sketcher:// or sketcher-web redirect, since there's no client on the
+    other end to hand an error to.
+    """
+    def __init__(self):
+        super().__init__(_not_enough_pictures_message(), status=403)
+
+
 class SketcherLaunchView(LoginRequiredMixin, View):
     """
     Mints a short-lived, single-use Sketcher access token for the logged-in
@@ -43,6 +61,8 @@ class SketcherLaunchView(LoginRequiredMixin, View):
     instructions on).
     """
     def get(self, request):
+        if not request.user.can_use_sketcher:
+            return NotEnoughPicturesForSketcher()
         access_token = SketcherAccessToken.issue_for(request.user)
         query = urlencode({
             'token': access_token.token,
@@ -65,6 +85,8 @@ class SketcherWebLaunchView(LoginRequiredMixin, View):
     how to read token/server/port/nick straight off the URL.
     """
     def get(self, request):
+        if not request.user.can_use_sketcher:
+            return NotEnoughPicturesForSketcher()
         access_token = SketcherAccessToken.issue_for(request.user)
         query = urlencode({
             'token': access_token.token,
@@ -83,6 +105,8 @@ class SketcherLaunchApiView(LoginRequiredMixin, View):
     handoff needed when the client is itself a web page.
     """
     def get(self, request):
+        if not request.user.can_use_sketcher:
+            return JsonResponse({'error': _not_enough_pictures_message()}, status=403)
         access_token = SketcherAccessToken.issue_for(request.user)
         return JsonResponse({
             'token': access_token.token,
@@ -119,6 +143,14 @@ class SketcherVerifyTokenView(APIView):
 
         if Ban.objects.filter(user=access_token.user).exists():
             return Response({'valid': False, 'detail': 'This user is banned from Sketcher.'})
+
+        # Defense in depth: the minting views already check this, but a
+        # user's approved picture count can change in the token's ~5-minute
+        # window (e.g. a picture gets un-approved/deleted right after
+        # launch) - mirrors the Ban check just above, which exists for the
+        # same reason.
+        if not access_token.user.can_use_sketcher:
+            return Response({'valid': False, 'detail': 'This user does not have enough approved pictures to use Sketcher.'})
 
         access_token.mark_used()
 

@@ -109,7 +109,11 @@ Sketcher</h1>
 
 </div>
 <div class="userboxfooter" style="height: 40px;">
+    {% if user.is_authenticated and not user.can_use_sketcher %}
+    <p style="margin-bottom: 0px;">Get {{ min_pictures_for_sketcher }} pictures approved to unlock Sketcher (you have {{ user.num_pictures }}).</p>
+    {% else %}
     <a href="{% url 'sketcher-launch' %}" target="_blank" rel="noopener">Launch Sketcher</a>
+    {% endif %}
     {% if sketcher_online %}
         <p style="margin-bottom: 0px;">Sketcher status: <b>Online</b>
             (<span class="sketcher-users-count">{{ sketcher_users|length }}</span>
