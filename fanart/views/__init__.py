@@ -898,39 +898,48 @@ class ToggleFaveView(APIView):
     def post(self, request, fave_type, object_id):
         response = {}
         if fave_type == 'picture':
-            picture = get_object_or_404(models.Picture, pk=object_id)
             is_fave = True
-            try:
-                fave, is_created = models.Favorite.objects.get_or_create(user=request.user, picture=picture)
-            except models.Favorite.MultipleObjectsReturned:
-                fave = models.Favorite.objects.filter(user=request.user, picture=picture)
-                is_created = False
-                logger.info(f'Deleted multiple ({fave.count()}) faves')
-            if is_created:
-                logger.info(f'{request.user} favorited {picture}')
-            else:
-                logger.info(f'{request.user} unfavorited {picture}')
-                fave.delete()
+            # Look up existing faves by picture_id directly, bypassing PictureManager's
+            # exclude(artist__is_artist=False) filter, so a stale fave can still be removed
+            # after its picture's artist has been downgraded to a non-artist Profile.
+            faves = models.Favorite.objects.filter(user=request.user, picture_id=object_id)
+            fave_count = faves.count()
+            if fave_count:
+                picture = faves.first().picture
+                if fave_count > 1:
+                    logger.info(f'Deleted multiple ({fave_count}) faves')
+                else:
+                    logger.info(f'{request.user} unfavorited {picture}')
+                faves.delete()
                 is_fave = False
+            else:
+                picture = get_object_or_404(models.Picture, pk=object_id)
+                models.Favorite.objects.create(user=request.user, picture=picture)
+                logger.info(f'{request.user} favorited {picture}')
             response['picture_id'] = picture.id
             response['is_fave'] = is_fave
             picture.refresh_num_faves()
-            picture.artist.refresh_num_faves()
+            if picture.artist:
+                picture.artist.refresh_num_faves()
         elif fave_type == 'artist':
-            artist = get_object_or_404(models.User, pk=object_id, is_artist=True)
             is_fave = True
-            try:
-                fave, is_created = models.Favorite.objects.get_or_create(user=request.user, artist=artist)
-            except models.Favorite.MultipleObjectsReturned:
-                fave = models.Favorite.objects.filter(user=request.user, artist=artist)
-                is_created = False
-                logger.info(f'Deleted multiple ({fave.count()}) faves')
-            if is_created:
-                logger.info(f'{request.user} favorited {artist}')
-            else:
-                logger.info(f'{request.user} unfavorited {artist}')
-                fave.delete()
+            # Look up existing faves by artist_id directly, bypassing the is_artist=True
+            # requirement below, so a stale fave can still be removed after the artist has
+            # been downgraded to a non-artist Profile.
+            faves = models.Favorite.objects.filter(user=request.user, artist_id=object_id)
+            fave_count = faves.count()
+            if fave_count:
+                artist = faves.first().artist
+                if fave_count > 1:
+                    logger.info(f'Deleted multiple ({fave_count}) faves')
+                else:
+                    logger.info(f'{request.user} unfavorited {artist}')
+                faves.delete()
                 is_fave = False
+            else:
+                artist = get_object_or_404(models.User, pk=object_id, is_artist=True)
+                models.Favorite.objects.create(user=request.user, artist=artist)
+                logger.info(f'{request.user} favorited {artist}')
             response['artist_id'] = artist.id
             response['is_fave'] = is_fave
             artist.refresh_num_faves()
