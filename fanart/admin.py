@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib import admin
+from django.db.models import Prefetch
 from django.utils import timezone
 from fanart import models as fanart_models
 
@@ -47,7 +48,11 @@ class PictureYearFilter(admin.SimpleListFilter):
     parameter_name = 'year'
 
     def lookups(self, request, model_admin):
-        qs = model_admin.get_queryset(request)
+        # Deliberately bypass PictureManager (skips the date_deleted/artist__is_artist
+        # exclude()s, which force a join on every changelist page load just to populate
+        # this dropdown) - a little imprecision here is harmless since selecting a year
+        # still filters through the admin's normal (manager-filtered) queryset below.
+        qs = fanart_models.Picture._base_manager.all()
         # If qs.dates returns None, make sure time zone tables are loaded in MySQL:
         # mysql_tzinfo_to_sql /usr/share/zoneinfo | mysql -u root -p mysql
         for year in qs.dates('date_uploaded', 'year'):
@@ -79,12 +84,25 @@ class PictureRecentFilter(admin.SimpleListFilter):
 
 
 class PictureAdmin(admin.ModelAdmin):
-    list_display = ('filename', 'artist', 'date_uploaded', 'num_faves', 'year', 'date_featured',)
+    list_display = ('filename', 'artist', 'date_uploaded', 'num_faves', 'year', 'get_date_featured',)
     list_filter = (PictureYearFilter, PictureRecentFilter,)
     search_fields = ('filename', 'id',)
     autocomplete_fields = ('artist', 'approved_by', 'tags', 'folder',)
+    list_select_related = ('artist',)
+    show_full_result_count = False
 #    inlines = (PictureCharacterInline,)
     artist_id_for_formfield = None
+
+    def get_queryset(self, request):
+        qs = super(PictureAdmin, self).get_queryset(request)
+        return qs.prefetch_related(
+            Prefetch('featuredpicture_set', queryset=fanart_models.FeaturedPicture.objects.order_by('-date_featured'))
+        )
+
+    def get_date_featured(self, obj):
+        featured = list(obj.featuredpicture_set.all())
+        return featured[0].date_featured if featured else None
+    get_date_featured.short_description = 'date featured'
 
     def get_form(self, request, obj=None, **kwargs):
         if obj:

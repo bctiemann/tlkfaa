@@ -20,7 +20,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.db.models import Q, OuterRef, Subquery, Min, Max, Count
-from django.db import connection
+from django.db import connection, transaction, IntegrityError
 from django.forms import ValidationError
 from django.template.defaultfilters import filesizeformat
 
@@ -176,16 +176,68 @@ class UserPaneMixin(RatelimitMixin):
         ).order_by('-date_end')[0:5]
         return contests_data
 
-    def get_sketcher_users(self):
+    def get_drawpile_users(self):
         return ActiveUser.objects.all()
 
     def get_drawpile(self):
         return Drawpile.objects.first()
 
-    def get_sketcher_slots(self):
-        slots = list(self.get_sketcher_users()[:12])
+    def get_drawpile_slots(self):
+        slots = list(self.get_drawpile_users()[:12])
         slots += [None] * (12 - len(slots))
         return slots
+
+    def get_sketcher_user_names(self):
+        # Unlike Drawpile above (a DB cache periodically refreshed from an
+        # HTTP admin API - see refresh_drawpile_users management command),
+        # sketcher-server's user.txt already *is* a live roster - its own
+        # background thread rewrites it every 30s straight from the
+        # connected-users list (ServerContext.java) - so this just reads it
+        # directly at render time. A missing/unreadable file (not yet
+        # configured, or sketcher-server never started) is treated the
+        # same as an empty roster rather than an error.
+        if not settings.SKETCHER_USER_FILE_PATH:
+            return []
+        try:
+            with open(settings.SKETCHER_USER_FILE_PATH) as f:
+                return [line.strip() for line in f if line.strip()]
+        except OSError:
+            return []
+
+    def get_sketcher_artist_dir_names(self, names):
+        # Maps Sketcher's plain usernames back to a linkable gallery, the
+        # same way the "Logged in as" block already does ({% url "artist"
+        # dir_name=user.dir_name %}) - a single indexed IN lookup (username
+        # is unique=True, so indexed) rather than one query per name, and
+        # capped at 12 names anyway. Not every Sketcher name matches a site
+        # account at all (the desktop client can connect with an arbitrary
+        # nickname) or is an artist account (is_artist=True gates whether
+        # the artist URL is even valid) - is_artist=True in the filter
+        # means those just don't show up in the returned dict, so the
+        # template falls back to plain text for them.
+        if not names:
+            return {}
+        return dict(models.User.objects.filter(username__in=names, is_artist=True).values_list('username', 'dir_name'))
+
+    def get_sketcher_slots(self):
+        names = self.get_sketcher_user_names()[:12]
+        dir_names = self.get_sketcher_artist_dir_names(names)
+        slots = [{'name': name, 'dir_name': dir_names.get(name)} for name in names]
+        return slots + [None] * (12 - len(slots))
+
+    def get_sketcher_online(self):
+        # sketcher-server has no HTTP admin API to probe for liveness
+        # (unlike Drawpile) - but its dump thread rewrites user.txt every
+        # 30s unconditionally, even with nobody connected, so a mtime well
+        # beyond that interval means the server process itself has stopped
+        # updating it, not just that the room is empty right now.
+        if not settings.SKETCHER_USER_FILE_PATH:
+            return False
+        try:
+            mtime = os.path.getmtime(settings.SKETCHER_USER_FILE_PATH)
+        except OSError:
+            return False
+        return (timezone.now().timestamp() - mtime) < settings.SKETCHER_STATUS_STALE_SECONDS
 
     def get_context_data(self, **kwargs):
         context = super(UserPaneMixin, self).get_context_data(**kwargs)
@@ -200,7 +252,10 @@ class UserPaneMixin(RatelimitMixin):
         context['contests_data'] = self.get_contests_data()
 
         context['drawpile'] = self.get_drawpile()
+        context['drawpile_slots'] = self.get_drawpile_slots()
+        context['sketcher_users'] = self.get_sketcher_user_names()
         context['sketcher_slots'] = self.get_sketcher_slots()
+        context['sketcher_online'] = self.get_sketcher_online()
 
         self.request.user.update_last_active()
 
@@ -390,17 +445,29 @@ class FavoritePicturesBoxView(UserPaneMixin, TemplateView):
     template_name = 'fanart/userpane/favorite_pictures.html'
 
 
-class SketcherBoxView(UserPaneMixin, TemplateView):
-    template_name = 'fanart/userpane/sketcher.html'
+class DrawpileBoxView(UserPaneMixin, TemplateView):
+    template_name = 'fanart/userpane/drawpile.html'
 
     def get_context_data(self, **kwargs):
         # UserPaneMixin.get_context_data already calls update_last_active()
-        # for authenticated users (and already sets drawpile/sketcher_slots
+        # for authenticated users (and already sets drawpile/drawpile_slots
         # below) - this used to duplicate that call, writing last_active
         # twice per request instead of once.
         context = super().get_context_data(**kwargs)
         context['drawpile'] = self.get_drawpile()
+        context['drawpile_slots'] = self.get_drawpile_slots()
+        return context
+
+
+class SketcherBoxView(UserPaneMixin, TemplateView):
+    template_name = 'fanart/userpane/sketcher.html'
+
+    def get_context_data(self, **kwargs):
+        # See DrawpileBoxView's own comment above - same reasoning.
+        context = super().get_context_data(**kwargs)
+        context['sketcher_users'] = self.get_sketcher_user_names()
         context['sketcher_slots'] = self.get_sketcher_slots()
+        context['sketcher_online'] = self.get_sketcher_online()
         return context
 
 
@@ -831,39 +898,58 @@ class ToggleFaveView(APIView):
     def post(self, request, fave_type, object_id):
         response = {}
         if fave_type == 'picture':
-            picture = get_object_or_404(models.Picture, pk=object_id)
             is_fave = True
-            try:
-                fave, is_created = models.Favorite.objects.get_or_create(user=request.user, picture=picture)
-            except models.Favorite.MultipleObjectsReturned:
-                fave = models.Favorite.objects.filter(user=request.user, picture=picture)
-                is_created = False
-                logger.info(f'Deleted multiple ({fave.count()}) faves')
-            if is_created:
-                logger.info(f'{request.user} favorited {picture}')
-            else:
-                logger.info(f'{request.user} unfavorited {picture}')
-                fave.delete()
+            # Look up existing faves by picture_id directly, bypassing PictureManager's
+            # exclude(artist__is_artist=False) filter, so a stale fave can still be removed
+            # after its picture's artist has been downgraded to a non-artist Profile.
+            faves = models.Favorite.objects.filter(user=request.user, picture_id=object_id)
+            fave_count = faves.count()
+            if fave_count:
+                picture = faves.first().picture
+                if fave_count > 1:
+                    logger.info(f'Deleted multiple ({fave_count}) faves')
+                else:
+                    logger.info(f'{request.user} unfavorited {picture}')
+                faves.delete()
                 is_fave = False
+            else:
+                picture = get_object_or_404(models.Picture, pk=object_id)
+                try:
+                    with transaction.atomic():
+                        models.Favorite.objects.create(user=request.user, picture=picture)
+                    logger.info(f'{request.user} favorited {picture}')
+                except IntegrityError:
+                    # Lost a race with a concurrent request that already created this fave.
+                    logger.info(f'{request.user} favorited {picture} (already existed)')
             response['picture_id'] = picture.id
             response['is_fave'] = is_fave
             picture.refresh_num_faves()
-            picture.artist.refresh_num_faves()
+            if picture.artist:
+                picture.artist.refresh_num_faves()
         elif fave_type == 'artist':
-            artist = get_object_or_404(models.User, pk=object_id, is_artist=True)
             is_fave = True
-            try:
-                fave, is_created = models.Favorite.objects.get_or_create(user=request.user, artist=artist)
-            except models.Favorite.MultipleObjectsReturned:
-                fave = models.Favorite.objects.filter(user=request.user, artist=artist)
-                is_created = False
-                logger.info(f'Deleted multiple ({fave.count()}) faves')
-            if is_created:
-                logger.info(f'{request.user} favorited {artist}')
-            else:
-                logger.info(f'{request.user} unfavorited {artist}')
-                fave.delete()
+            # Look up existing faves by artist_id directly, bypassing the is_artist=True
+            # requirement below, so a stale fave can still be removed after the artist has
+            # been downgraded to a non-artist Profile.
+            faves = models.Favorite.objects.filter(user=request.user, artist_id=object_id)
+            fave_count = faves.count()
+            if fave_count:
+                artist = faves.first().artist
+                if fave_count > 1:
+                    logger.info(f'Deleted multiple ({fave_count}) faves')
+                else:
+                    logger.info(f'{request.user} unfavorited {artist}')
+                faves.delete()
                 is_fave = False
+            else:
+                artist = get_object_or_404(models.User, pk=object_id, is_artist=True)
+                try:
+                    with transaction.atomic():
+                        models.Favorite.objects.create(user=request.user, artist=artist)
+                    logger.info(f'{request.user} favorited {artist}')
+                except IntegrityError:
+                    # Lost a race with a concurrent request that already created this fave.
+                    logger.info(f'{request.user} favorited {artist} (already existed)')
             response['artist_id'] = artist.id
             response['is_fave'] = is_fave
             artist.refresh_num_faves()

@@ -18,6 +18,7 @@ from fanart.views import approval as approval_views
 from trading_tree import views as trading_tree_views
 from coloring_cave import views as coloring_cave_views
 from pms import views as pms_views
+from sketcher import views as sketcher_views
 
 
 class MonthPathConverter:
@@ -69,6 +70,24 @@ urlpatterns = [
     path('ColoringCave/', coloring_cave_views.ColoringCaveView.as_view(), name='coloring-cave'),
     path('ColoringCave/<int:coloring_base_id>/', coloring_cave_views.ColoringCaveView.as_view(), name='coloring-cave'),
     path('ColoringCave/artist/<str:dir_name>/', fanart_views.ColoringPicturesView.as_view(), name='coloring-cave-artist'),
+
+    path('Sketcher/launch/', sketcher_views.SketcherWebLaunchView.as_view(), name='sketcher-launch'),
+    path('Sketcher/launch/desktop/', sketcher_views.SketcherLaunchView.as_view(), name='sketcher-launch-desktop'),
+    path('Sketcher/api/launch/', sketcher_views.SketcherLaunchApiView.as_view(), name='sketcher-launch-api'),
+    path('Sketcher/api/verify/', sketcher_views.SketcherVerifyTokenView.as_view(), name='sketcher-verify'),
+
+    path('Sketcher/admin/', sketcher_views.SketcherAdminView.as_view(), name='sketcher-admin'),
+    path('Sketcher/admin/ajax/users/', sketcher_views.SketcherAdminUsersView.as_view(), name='sketcher-admin-users'),
+    path('Sketcher/admin/ajax/kick/', sketcher_views.SketcherAdminKickView.as_view(), name='sketcher-admin-kick'),
+    path('Sketcher/admin/ajax/broadcast/', sketcher_views.SketcherAdminBroadcastView.as_view(), name='sketcher-admin-broadcast'),
+    path('Sketcher/admin/ajax/log/', sketcher_views.SketcherAdminLogView.as_view(), name='sketcher-admin-log'),
+    path('Sketcher/admin/ajax/reset_status/', sketcher_views.SketcherAdminResetStatusView.as_view(), name='sketcher-admin-reset-status'),
+    path('Sketcher/admin/ajax/reset/', sketcher_views.SketcherAdminResetView.as_view(), name='sketcher-admin-reset'),
+    path('Sketcher/admin/ajax/banned/', sketcher_views.SketcherAdminBannedView.as_view(), name='sketcher-admin-banned'),
+    path('Sketcher/admin/ajax/ban/', sketcher_views.SketcherAdminBanView.as_view(), name='sketcher-admin-ban'),
+    path('Sketcher/admin/ajax/unban/', sketcher_views.SketcherAdminUnbanView.as_view(), name='sketcher-admin-unban'),
+    path('Sketcher/admin/ajax/admins/', sketcher_views.SketcherAdminAdminsView.as_view(), name='sketcher-admin-admins'),
+
     # re_path(r'^Showcase/(?:(?P<showcase_id>[0-9]+)/)?$', fanart_views.ShowcasesView.as_view(), name='showcases'),
     path('FavoritePictures/', fanart_views.FavoritePicturesView.as_view(), name='favorite-pictures'),
     # re_path(r'^FeaturedArtists/(?:(?P<month_featured>[0-9]{4}-[0-9]{2})/)?$', showcases_views.FeaturedArtistsView.as_view(), name='featured-artists'),
@@ -96,6 +115,7 @@ urlpatterns = [
     path('userbox/set/', fanart_views.UserBoxSetView.as_view(), name='userbox-set'),
     path('userbox/favorite_artists_box/', fanart_views.FavoriteArtistsBoxView.as_view(), name='favorite-artists-box'),
     path('userbox/favorite_pictures_box/', fanart_views.FavoritePicturesBoxView.as_view(), name='favorite-pictures-box'),
+    path('userbox/drawpile_box/', fanart_views.DrawpileBoxView.as_view(), name='drawpile-box'),
     path('userbox/sketcher_box/', fanart_views.SketcherBoxView.as_view(), name='sketcher-box'),
     path('userbox/community_art_box/', fanart_views.CommunityArtBoxView.as_view(), name='community-art-box'),
     path('userbox/contests_box/', fanart_views.ContestsBoxView.as_view(), name='contests-box'),

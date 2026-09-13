@@ -310,7 +310,10 @@ CHARACTERS_PER_PAGE = 50
 PICTURES_PER_CHARACTER_PAGE = 50
 PMS_PER_PAGE = 20
 MIN_PICTURES_TO_HIDE_GUIDELINES = 2
-MIN_PICTURES_FOR_DRAWPILE = 2
+# Approved (not pending) pictures a user needs before they can launch
+# Sketcher at all - enforced in User.can_use_sketcher, checked by every
+# sketcher.views token-minting view.
+MIN_PICTURES_FOR_SKETCHER = 2
 MAX_PICTURE_TITLE_CHARS = 750
 MAX_UPLOAD_WIDTH = 2000
 MAX_UPLOAD_HEIGHT = 2000
@@ -336,6 +339,90 @@ ANNIVERSARY_30 = False
 RECAPTCHA_SITE_KEY = None
 RECAPTCHA_SECRET_KEY = None
 RECAPTCHA_ENABLED = True
+
+# Shared secret the Sketcher (Java) server presents when calling back to
+# Sketcher/api/verify/ to redeem a SketcherAccessToken.
+SKETCHER_API_KEY = None
+
+# Host/port the sketcher-server the "Launch Sketcher" link should point
+# clients at (embedded in the sketcher:// launch URI, for the desktop client's
+# raw-TCP connection).
+SKETCHER_SERVER_HOST = 'localhost'
+SKETCHER_SERVER_PORT = 28000
+
+# Port the sketcher-server's WebSocket listener is on, for browser-based
+# clients (see server.wsPort in sketcher-server's server.properties).
+SKETCHER_SERVER_WS_PORT = 28001
+
+# Where the browser-based (sketcher-web) client is hosted - "Launch
+# Sketcher" redirects here with a fresh access token embedded in the query
+# string (see SketcherWebLaunchView).
+SKETCHER_WEB_URL = 'http://localhost:5173'
+
+# Whether the userpane shows the Sketcher box (roster + status + Launch
+# Sketcher link) at all - off by default so it doesn't go live until
+# deliberately flipped on (via env.yaml) once sketcher-server is actually
+# running somewhere reachable. Independent of DRAWPILE_ENABLED below -
+# either, both, or neither box can be shown.
+SKETCHER_ENABLED = False
+
+# Whether the userpane shows the (older, separate) Drawpile box at all.
+DRAWPILE_ENABLED = True
+
+# Absolute path to sketcher-server's user.txt (server.user in its own
+# server.properties) - a live roster of currently-connected usernames that
+# sketcher-server's own background thread truncates and rewrites every 30
+# seconds (ServerContext.java), one name per line. Read directly at render
+# time - no DB model or scheduled sync job, unlike Drawpile below, since
+# the file already *is* the up-to-date source of truth (Drawpile only
+# exposes an HTTP admin API, which has to be polled into a DB cache
+# instead). None until configured per-environment (via env.yaml) - treated
+# the same as a missing/unreadable file (empty roster, Offline status).
+SKETCHER_USER_FILE_PATH = None
+
+# How stale user.txt's mtime can be before the Sketcher box reports the
+# server as Offline. The dump thread rewrites the file every 30s
+# unconditionally, even with zero users connected, so this needs enough
+# slack above that to absorb normal scheduling jitter while still meaning
+# "the server process itself has stopped updating it" rather than "no one
+# happens to be drawing right now".
+SKETCHER_STATUS_STALE_SECONDS = 90
+
+# Absolute path to sketcher-server's talk.txt (server.talk in its own
+# server.properties) - a one-way command file its background thread polls
+# every second (ServerContext.java): a bare "kick <username>" line
+# disconnects that user, a bare "quad" line dumps every connected user's
+# screen quadrant to the server's own log (not readable from here), and
+# any other line is broadcast verbatim to every connected client as a
+# chat message. The admin page writes to this file for kicking and
+# broadcasting - same mechanism the pre-2017 JSP admin page used. None
+# until configured per-environment, same as SKETCHER_USER_FILE_PATH.
+SKETCHER_TALK_FILE_PATH = None
+
+# Absolute path to sketcher-server's own log file - see sketcher_logfile
+# in sketcher-server/rc.d/sketcher (defaults to /var/log/sketcher-srv.log
+# there). Tailed by the admin page's log viewer.
+SKETCHER_LOG_FILE_PATH = None
+SKETCHER_LOG_TAIL_LINES = 100
+
+# Absolute path to a marker file whose mere *presence* means an admin has
+# armed an on-demand canvas reset (see SketcherAdminResetView) - its mtime
+# is the moment it was armed. sketcher-server/reset-cron.sh, run every
+# minute via cron on the box sketcher-server lives on, is the sole
+# consumer: once the marker is at least SKETCHER_RESET_DELAY_MINUTES old,
+# it restarts the sketcher rc.d service (clearing the canvas) and deletes
+# the marker; before that, it warns connected users via talk.txt each
+# minute. Deleting the marker (the admin page's Cancel button) aborts the
+# reset before that cron job ever acts on it.
+SKETCHER_RESET_MARKER_PATH = None
+
+# How many minutes after an admin arms a reset (SKETCHER_RESET_MARKER_PATH
+# is written) before reset-cron.sh actually restarts the service. Only
+# used here to compute the admin page's countdown display - the cron
+# script has its own copy of this same value and the two must be kept in
+# sync by hand, since the script is a standalone shell script rather than
+# something that reads Django settings.
+SKETCHER_RESET_DELAY_MINUTES = 5
 
 # Celery
 # CELERY_TASK_SERIALIZER = 'pickle'

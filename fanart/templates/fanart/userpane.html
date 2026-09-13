@@ -96,10 +96,11 @@ Favorite Pictures</h1>
 </div>
 
 
+{% if sketcher_enabled %}
 <div class="userbox">
 <h1>
 <a id="sketcher_box_toggle" class="toggle {% if request.session.sketcher_box %}toggleopen{% else %}toggleclosed{% endif %}" href="javascript:nop()" onclick="toggleUserBox('sketcher_box')"></a>
-Drawpile</h1>
+Sketcher</h1>
 <div class="userboxinner {% if not request.session.sketcher_box %}hidden{% endif %}" id="sketcher_box">
 
 {% if request.session.sketcher_box %}
@@ -108,12 +109,43 @@ Drawpile</h1>
 
 </div>
 <div class="userboxfooter" style="height: 40px;">
+    {% if user.is_authenticated and not user.can_use_sketcher %}
+    <p style="margin-bottom: 0px;">Get {{ min_pictures_for_sketcher }} pictures approved to unlock Sketcher (you have {{ user.num_pictures }}).</p>
+    {% else %}
+    <a href="{% url 'sketcher-launch' %}" target="_blank" rel="noopener">Launch Sketcher</a>
+    {% endif %}
+    {% if sketcher_online %}
+        <p style="margin-bottom: 0px;">Sketcher status: <b>Online</b>
+            (<span class="sketcher-users-count">{{ sketcher_users|length }}</span>
+            <span class="sketcher-users-count-label">user{{ sketcher_users|length|pluralize }}</span>)
+        </p>
+    {% else %}
+        <p>Sketcher status: <b>Offline</b></p>
+    {% endif %}
+</div>
+</div>
+{% endif %}
+
+
+{% if drawpile_enabled %}
+<div class="userbox">
+<h1>
+<a id="drawpile_box_toggle" class="toggle {% if request.session.drawpile_box %}toggleopen{% else %}toggleclosed{% endif %}" href="javascript:nop()" onclick="toggleUserBox('drawpile_box')"></a>
+Drawpile</h1>
+<div class="userboxinner {% if not request.session.drawpile_box %}hidden{% endif %}" id="drawpile_box">
+
+{% if request.session.drawpile_box %}
+{% include "fanart/userpane/drawpile.html" %}
+{% endif %}
+
+</div>
+<div class="userboxfooter" style="height: 40px;">
 {% if drawpile %}
     <a href="{{ drawpile.download_url }}">Get Drawpile</a>
     {% if drawpile.is_running %}
         <p style="margin-bottom: 0px;">Drawpile status: <b>Online</b>
-            (<span class="sketcher-users-count">{{ drawpile.active_users.count }}</span>
-            <span class="sketcher-users-count-label">user{{ drawpile.active_users.count|pluralize }}</span>)
+            (<span class="drawpile-users-count">{{ drawpile.active_users.count }}</span>
+            <span class="drawpile-users-count-label">user{{ drawpile.active_users.count|pluralize }}</span>)
         </p>
         <p>Join: <b><code>fanart.lionking.org:28000</code></b></p>
     {% else %}
@@ -122,6 +154,7 @@ Drawpile</h1>
 {% endif %}
 </div>
 </div>
+{% endif %}
 
 
 <style type="text/css">

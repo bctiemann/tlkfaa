@@ -1,0 +1,12 @@
+{% if sketcher_reset_pending %}
+    <span class="sketcher-reset-pending">
+    {% if sketcher_reset_mins_remaining %}
+        Reset scheduled by {{ sketcher_reset_requested_by }} - restarting in ~{{ sketcher_reset_mins_remaining }} minute{{ sketcher_reset_mins_remaining|pluralize }}
+    {% else %}
+        Reset scheduled by {{ sketcher_reset_requested_by }} - restarting any moment now
+    {% endif %}
+    </span>
+    <input type="button" value="Cancel" onclick="sketcherAdminCancelReset()">
+{% else %}
+    <input type="button" value="Reset Sketcher canvas" onclick="sketcherAdminResetCanvas()">
+{% endif %}
