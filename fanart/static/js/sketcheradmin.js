@@ -9,10 +9,21 @@ function refreshUserList() {
     $('#userlist').load(sketcherAdminUrls.users);
 }
 
+// Within this many pixels of the bottom still counts as "at the bottom" -
+// mirrors AUTOSCROLL_THRESHOLD_PX in sketcher-web's ChatPanel.tsx.
+var LOG_AUTOSCROLL_THRESHOLD_PX = 4;
+
 function refreshLog() {
     var container = document.getElementById('logportletcontainer');
+    // Sticky autoscroll, same rule as sketcher-web's chat pane: only
+    // follow new lines to the bottom if the user was already there right
+    // before this refresh: read it now, since #logportlet's own content
+    // (and thus scrollHeight) is about to change once .load() resolves.
+    var wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= LOG_AUTOSCROLL_THRESHOLD_PX;
     $('#logportlet').load(sketcherAdminUrls.log, function() {
-        container.scrollTop = container.scrollHeight;
+        if (wasAtBottom) {
+            container.scrollTop = container.scrollHeight;
+        }
     });
 }
 

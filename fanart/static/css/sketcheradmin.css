@@ -21,8 +21,16 @@ div#bannedartists input {
 #logportlet {
 	font-size: 10px;
 	width: 100%;
-	white-space: pre-wrap;
 	font-family: monospace;
+}
+.log-line {
+	/* Scoped to each line, not #logportlet itself - a stray whitespace-only
+	   text node between one line's </div> and the next's <div> (e.g. the
+	   template's own newlines) would otherwise be preserved as a visible
+	   blank line by an ancestor with white-space:pre-wrap, doubling every
+	   line's height. Per-line scoping still preserves a single long
+	   line's own internal spacing/wrapping, just not gaps between lines. */
+	white-space: pre-wrap;
 }
 #logportletcontainer {
 	width: 100%;
