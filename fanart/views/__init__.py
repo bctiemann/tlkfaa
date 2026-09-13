@@ -20,7 +20,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.db.models import Q, OuterRef, Subquery, Min, Max, Count
-from django.db import connection
+from django.db import connection, transaction, IntegrityError
 from django.forms import ValidationError
 from django.template.defaultfilters import filesizeformat
 
@@ -914,8 +914,13 @@ class ToggleFaveView(APIView):
                 is_fave = False
             else:
                 picture = get_object_or_404(models.Picture, pk=object_id)
-                models.Favorite.objects.create(user=request.user, picture=picture)
-                logger.info(f'{request.user} favorited {picture}')
+                try:
+                    with transaction.atomic():
+                        models.Favorite.objects.create(user=request.user, picture=picture)
+                    logger.info(f'{request.user} favorited {picture}')
+                except IntegrityError:
+                    # Lost a race with a concurrent request that already created this fave.
+                    logger.info(f'{request.user} favorited {picture} (already existed)')
             response['picture_id'] = picture.id
             response['is_fave'] = is_fave
             picture.refresh_num_faves()
@@ -938,8 +943,13 @@ class ToggleFaveView(APIView):
                 is_fave = False
             else:
                 artist = get_object_or_404(models.User, pk=object_id, is_artist=True)
-                models.Favorite.objects.create(user=request.user, artist=artist)
-                logger.info(f'{request.user} favorited {artist}')
+                try:
+                    with transaction.atomic():
+                        models.Favorite.objects.create(user=request.user, artist=artist)
+                    logger.info(f'{request.user} favorited {artist}')
+                except IntegrityError:
+                    # Lost a race with a concurrent request that already created this fave.
+                    logger.info(f'{request.user} favorited {artist} (already existed)')
             response['artist_id'] = artist.id
             response['is_fave'] = is_fave
             artist.refresh_num_faves()
