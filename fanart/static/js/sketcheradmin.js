@@ -95,6 +95,18 @@ function sketcherAdminUnban(banId) {
 }
 
 $(document).ready(function() {
+    // The initial log content is server-rendered directly into #logportlet
+    // (see admin.html's own {% include %}), not fetched via refreshLog, so
+    // sticky autoscroll's "only scroll if already at the bottom" check
+    // never runs for it - without this, the very first paint would just
+    // sit wherever the server-rendered content happens to overflow to
+    // (i.e. the top), and stay there until the user manually scrolled
+    // down once.
+    var initialLogContainer = document.getElementById('logportletcontainer');
+    if (initialLogContainer) {
+        initialLogContainer.scrollTop = initialLogContainer.scrollHeight;
+    }
+
     setInterval(refreshLog, 5000);
     setInterval(refreshUserList, 5000);
     setInterval(refreshResetStatus, 15000);
