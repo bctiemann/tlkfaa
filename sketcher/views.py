@@ -410,6 +410,15 @@ class SketcherAdminResetView(SketcherAdminRequiredMixin, View):
             # applies here, pre-emptively, in case reset-cron.sh ever runs
             # as a user other than the one that owns this file.
             _make_group_writable(settings.SKETCHER_RESET_MARKER_PATH)
+            # Same "ADMIN (name): ..." attribution as the ordinary
+            # broadcast action and the cancel branch below - this is the
+            # moment the reset is actually armed, before reset-cron.sh's
+            # own unattributed per-minute countdown messages take over.
+            _write_sketcher_talk_line(
+                'ADMIN ({0}): The canvas will be reset in {1} minutes.'.format(
+                    request.user.username, settings.SKETCHER_RESET_DELAY_MINUTES,
+                )
+            )
         elif action == 'cancel':
             try:
                 os.remove(settings.SKETCHER_RESET_MARKER_PATH)
