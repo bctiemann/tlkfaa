@@ -405,21 +405,24 @@ SKETCHER_TALK_FILE_PATH = None
 SKETCHER_LOG_FILE_PATH = None
 SKETCHER_LOG_TAIL_LINES = 100
 
-# Absolute path to a lock file whose mere existence cancels the next
-# scheduled canvas reset - written/deleted by the admin page's Cancel/
-# Uncancel button, mirroring the pre-2017 JSP admin's exact mechanism
-# (Sketcher/resetkey/resetkey). Nothing currently reads this file - there
-# is no scheduled-reset cron job in the modernized sketcher-server/rc.d
-# setup yet, only a manual "restart the service to clear the canvas" -
-# so Cancel/Uncancel and the reset countdown below are fully functional
-# UI wired to a real file, they just have no automated consumer to affect
-# until that cron job is (re)built.
-SKETCHER_RESET_KEY_PATH = None
+# Absolute path to a marker file whose mere *presence* means an admin has
+# armed an on-demand canvas reset (see SketcherAdminResetView) - its mtime
+# is the moment it was armed. sketcher-server/reset-cron.sh, run every
+# minute via cron on the box sketcher-server lives on, is the sole
+# consumer: once the marker is at least SKETCHER_RESET_DELAY_MINUTES old,
+# it restarts the sketcher rc.d service (clearing the canvas) and deletes
+# the marker; before that, it warns connected users via talk.txt each
+# minute. Deleting the marker (the admin page's Cancel button) aborts the
+# reset before that cron job ever acts on it.
+SKETCHER_RESET_MARKER_PATH = None
 
-# Hours between scheduled canvas resets, mirroring resetsettings.conf's
-# resetfreq from the pre-2017 Perl/JSP era - used only to compute the
-# countdown display on the admin page (see get_sketcher_next_reset).
-SKETCHER_RESET_FREQ_HOURS = 24
+# How many minutes after an admin arms a reset (SKETCHER_RESET_MARKER_PATH
+# is written) before reset-cron.sh actually restarts the service. Only
+# used here to compute the admin page's countdown display - the cron
+# script has its own copy of this same value and the two must be kept in
+# sync by hand, since the script is a standalone shell script rather than
+# something that reads Django settings.
+SKETCHER_RESET_DELAY_MINUTES = 5
 
 # Celery
 # CELERY_TASK_SERIALIZER = 'pickle'

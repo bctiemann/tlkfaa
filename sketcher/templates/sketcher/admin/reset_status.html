@@ -1,10 +1,12 @@
-{% if sketcher_next_reset %}
-    {{ sketcher_next_reset }} ({{ sketcher_reset_mins }} mins)
-    {% if sketcher_reset_cancelled %}
-        <input type="button" value="Uncancel" onclick="sketcherAdminToggleReset('uncancel')">
+{% if sketcher_reset_pending %}
+    <span class="sketcher-reset-pending">
+    {% if sketcher_reset_mins_remaining %}
+        Reset scheduled by {{ sketcher_reset_requested_by }} - restarting in ~{{ sketcher_reset_mins_remaining }} minute{{ sketcher_reset_mins_remaining|pluralize }}
     {% else %}
-        <input type="button" value="Cancel" onclick="sketcherAdminToggleReset('cancel')">
+        Reset scheduled by {{ sketcher_reset_requested_by }} - restarting any moment now
     {% endif %}
+    </span>
+    <input type="button" value="Cancel" onclick="sketcherAdminCancelReset()">
 {% else %}
-    Automatic resets are not currently scheduled.
+    <input type="button" value="Reset Sketcher canvas" onclick="sketcherAdminResetCanvas()">
 {% endif %}

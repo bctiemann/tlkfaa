@@ -43,3 +43,8 @@ div#adminlist {
 	margin: 10px 0;
 	font-weight: bold;
 }
+.sketcher-reset-pending {
+	font-weight: bold;
+	color: #b23c17;
+	margin-right: 10px;
+}

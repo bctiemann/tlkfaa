@@ -2,6 +2,7 @@
 
 
 import logging
+import math
 import os
 from datetime import timedelta
 from urllib.parse import urlencode
@@ -188,7 +189,7 @@ def _read_sketcher_user_names():
 
 
 def _make_group_writable(path):
-    # talk.txt (and SKETCHER_RESET_KEY_PATH below) is written by this
+    # talk.txt (and SKETCHER_RESET_MARKER_PATH below) is written by this
     # process - running as the web server's own user - but has to be
     # read *and truncated* by sketcher-server, which runs as a different
     # user entirely. If whichever side creates the file first leaves it
@@ -238,46 +239,45 @@ def _tail_sketcher_log():
     return [line.rstrip('\n') for line in lines[-settings.SKETCHER_LOG_TAIL_LINES:]]
 
 
-def _sketcher_reset_cancelled():
-    if not settings.SKETCHER_RESET_KEY_PATH:
-        return False
-    return os.path.exists(settings.SKETCHER_RESET_KEY_PATH)
+def _sketcher_reset_marker_info():
+    # None if no reset is armed. Otherwise, everything the status display
+    # needs: who armed it (the marker file's own contents - the same
+    # "write the requesting admin's username into the file" trick the old
+    # Cancel button used), when (the file's mtime - reset-cron.sh reads
+    # the same mtime to decide when to act), and how much longer until
+    # reset-cron.sh (which runs once a minute) will restart the service.
+    if not settings.SKETCHER_RESET_MARKER_PATH:
+        return None
+    try:
+        armed_at = timezone.datetime.fromtimestamp(
+            os.path.getmtime(settings.SKETCHER_RESET_MARKER_PATH),
+            tz=timezone.get_current_timezone(),
+        )
+        with open(settings.SKETCHER_RESET_MARKER_PATH) as f:
+            requested_by = f.read().strip()
+    except OSError:
+        return None
+    eta = armed_at + timedelta(minutes=settings.SKETCHER_RESET_DELAY_MINUTES)
+    mins_remaining = max(0, math.ceil((eta - timezone.now()).total_seconds() / 60))
+    return {
+        'armed_at': armed_at,
+        'requested_by': requested_by,
+        'eta': eta,
+        'mins_remaining': mins_remaining,
+    }
 
 
 def _sketcher_reset_status_context():
     # Shared by SketcherAdminView's initial render and
     # SketcherAdminResetStatusView's polling refresh, so the two can't
-    # drift out of sync with each other about what "next reset" means.
-    next_reset = _get_sketcher_next_reset()
-    mins = int((next_reset - timezone.now()).total_seconds() // 60) if next_reset else None
+    # drift out of sync with each other about what "pending reset" means.
+    marker = _sketcher_reset_marker_info()
     return {
-        'sketcher_next_reset': next_reset,
-        'sketcher_reset_mins': mins,
-        'sketcher_reset_cancelled': _sketcher_reset_cancelled(),
+        'sketcher_reset_pending': marker is not None,
+        'sketcher_reset_eta': marker['eta'] if marker else None,
+        'sketcher_reset_mins_remaining': marker['mins_remaining'] if marker else None,
+        'sketcher_reset_requested_by': marker['requested_by'] if marker else None,
     }
-
-
-def _get_sketcher_next_reset():
-    # Direct port of ajax_resetstatus.jsp's own Calendar arithmetic:
-    # starting from the coming midnight, step backward by
-    # SKETCHER_RESET_FREQ_HOURS repeatedly, keeping each candidate as the
-    # answer, until stepping back further would land at or before now -
-    # i.e. the smallest of those hour-boundaries that's still in the
-    # future. Only meaningful once something actually consumes
-    # SKETCHER_RESET_KEY_PATH on a matching schedule (see this module's
-    # own top comment) - until then this is a correctly-computed
-    # countdown to a reset that won't actually happen.
-    freq_hours = settings.SKETCHER_RESET_FREQ_HOURS
-    if not freq_hours or freq_hours <= 0:
-        return None
-    now = timezone.now()
-    midnight_tonight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    candidate = midnight_tonight
-    next_reset = candidate
-    while candidate > now:
-        next_reset = candidate
-        candidate -= timedelta(hours=freq_hours)
-    return next_reset
 
 
 class SketcherAdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -373,19 +373,28 @@ class SketcherAdminResetStatusView(SketcherAdminRequiredMixin, TemplateView):
         return context
 
 
-class SketcherAdminToggleResetView(SketcherAdminRequiredMixin, View):
+class SketcherAdminResetView(SketcherAdminRequiredMixin, View):
     """
-    Writes/deletes SKETCHER_RESET_KEY_PATH - the exact mechanism the old
-    JSP admin used (Sketcher/resetkey/resetkey), just with nothing reading
-    it yet. See this module's own top comment.
+    Writes/deletes SKETCHER_RESET_MARKER_PATH, arming or aborting an
+    on-demand canvas reset. sketcher-server/reset-cron.sh (run every
+    minute via cron on the sketcher-server host) is the only thing that
+    actually acts on this file - see that module's own comment and
+    settings.SKETCHER_RESET_MARKER_PATH's.
     """
     def post(self, request):
-        if not settings.SKETCHER_RESET_KEY_PATH:
+        if not settings.SKETCHER_RESET_MARKER_PATH:
             return HttpResponse('', status=200)
         action = request.POST.get('action')
-        if action == 'cancel':
+        if action == 'schedule':
+            if os.path.exists(settings.SKETCHER_RESET_MARKER_PATH):
+                # Don't let a double-click (or a second admin clicking
+                # moments later) push the reset's ETA back out - the
+                # marker's mtime is reset-cron.sh's only clock for this,
+                # so overwriting it here would silently extend the
+                # countdown every time.
+                return HttpResponse('A reset is already scheduled.')
             try:
-                with open(settings.SKETCHER_RESET_KEY_PATH, 'w') as f:
+                with open(settings.SKETCHER_RESET_MARKER_PATH, 'w') as f:
                     f.write(request.user.username)
             except OSError as e:
                 # Unlike talk.txt/user.txt (which always exist and only
@@ -395,22 +404,31 @@ class SketcherAdminToggleResetView(SketcherAdminRequiredMixin, View):
                 # that's missing, surface it clearly here rather than let
                 # it become another silent, undiagnosable no-op like the
                 # talk.txt bug this module's own top comment describes.
-                logger.warning('Could not write %s: %s', settings.SKETCHER_RESET_KEY_PATH, e)
-                return HttpResponse('Could not cancel the reset - check permissions on the sketcher-server directory.', status=500)
+                logger.warning('Could not write %s: %s', settings.SKETCHER_RESET_MARKER_PATH, e)
+                return HttpResponse('Could not schedule the reset - check permissions on the sketcher-server directory.', status=500)
             # See _make_group_writable's own comment - same reasoning
-            # applies here, pre-emptively, for whatever eventually
-            # consumes this file on a matching cron schedule.
-            _make_group_writable(settings.SKETCHER_RESET_KEY_PATH)
-        elif action == 'uncancel':
+            # applies here, pre-emptively, in case reset-cron.sh ever runs
+            # as a user other than the one that owns this file.
+            _make_group_writable(settings.SKETCHER_RESET_MARKER_PATH)
+        elif action == 'cancel':
             try:
-                os.remove(settings.SKETCHER_RESET_KEY_PATH)
+                os.remove(settings.SKETCHER_RESET_MARKER_PATH)
             except FileNotFoundError:
-                pass
+                return HttpResponse('')
             except OSError as e:
                 # Deleting is also a directory-write operation, same as
                 # creating above - same reasoning, same failure mode.
-                logger.warning('Could not remove %s: %s', settings.SKETCHER_RESET_KEY_PATH, e)
-                return HttpResponse('Could not uncancel the reset - check permissions on the sketcher-server directory.', status=500)
+                logger.warning('Could not remove %s: %s', settings.SKETCHER_RESET_MARKER_PATH, e)
+                return HttpResponse('Could not cancel the reset - check permissions on the sketcher-server directory.', status=500)
+            # Only reached if a marker actually existed and was removed -
+            # i.e. there really was a pending reset to cancel, so it's
+            # worth telling connected users reset-cron.sh (see that
+            # script's own comment) will never now see the marker and act
+            # on it. Same "ADMIN (name): ..." attribution as the ordinary
+            # broadcast action, since this is an admin-initiated action
+            # too, unlike reset-cron.sh's own unattributed countdown/
+            # now-resetting messages.
+            _write_sketcher_talk_line('ADMIN ({0}): The scheduled canvas reset has been cancelled.'.format(request.user.username))
         return HttpResponse('')
 
 

@@ -30,7 +30,7 @@
     <td><input type="button" value="Send Text" onclick="sketcherAdminBroadcast()"></td>
     </tr>
     <tr>
-    <td class="label">Upcoming reset</td>
+    <td class="label">Reset Sketcher canvas</td>
     <td class="data" id="resetstatus">{% include "sketcher/admin/reset_status.html" %}</td>
     <td></td>
     </tr>
@@ -59,7 +59,7 @@ var sketcherAdminUrls = {
     broadcast: "{% url 'sketcher-admin-broadcast' %}",
     log: "{% url 'sketcher-admin-log' %}",
     resetStatus: "{% url 'sketcher-admin-reset-status' %}",
-    toggleReset: "{% url 'sketcher-admin-toggle-reset' %}",
+    reset: "{% url 'sketcher-admin-reset' %}",
     banned: "{% url 'sketcher-admin-banned' %}",
     ban: "{% url 'sketcher-admin-ban' %}",
     unban: "{% url 'sketcher-admin-unban' %}",

@@ -40,19 +40,31 @@ function sketcherAdminBroadcast() {
     });
 }
 
-function sketcherAdminToggleReset(action) {
+function sketcherAdminResetCanvas() {
+    if (!confirm('This will disconnect every connected user and restart the Sketcher server in 5 minutes. Continue?')) {
+        return;
+    }
+    sketcherAdminSendReset('schedule');
+}
+
+function sketcherAdminCancelReset() {
+    sketcherAdminSendReset('cancel');
+}
+
+function sketcherAdminSendReset(action) {
     // $.post's third-argument callback only fires on HTTP success - a
-    // permission failure on the server (see SketcherAdminToggleResetView)
+    // permission failure on the server (see SketcherAdminResetView)
     // returns a 500, which would otherwise fail completely silently here
     // instead of surfacing anywhere, same as it did on the Java side
     // before that bug was found. .fail() reports it into #actionresult
     // like every other action on this page does.
-    $.post(sketcherAdminUrls.toggleReset, { action: action })
-        .done(function() {
+    $.post(sketcherAdminUrls.reset, { action: action })
+        .done(function(data) {
+            $('#actionresult').html(data);
             refreshResetStatus();
         })
         .fail(function(xhr) {
-            $('#actionresult').html(xhr.responseText || 'Could not update the reset schedule.');
+            $('#actionresult').html(xhr.responseText || 'Could not update the reset.');
         });
 }
 
@@ -74,7 +86,7 @@ function sketcherAdminUnban(banId) {
 $(document).ready(function() {
     setInterval(refreshLog, 5000);
     setInterval(refreshUserList, 5000);
-    setInterval(refreshResetStatus, 60000);
+    setInterval(refreshResetStatus, 15000);
 
     $('#broadcasttext').keyup(function(e) {
         if (e.keyCode === 13) {
