@@ -29,11 +29,13 @@
                             {% endif %}
                         </div>
                         <div class="picartist">
-                            <a
-                                class="addfavorites fave_artist_{{ picture.artist.id }} {% if fave_artist %}isfave{% endif %}"
-                                href="javascript:nop()"
-                                onClick="toggleFave({{ picture.artist.id }}, 'artist')"
-                                title="Follow this artist"></a>
+                            {% if user.is_authenticated %}
+                                <a
+                                    class="addfavorites fave_artist_{{ picture.artist.id }} {% is_favorite_artist picture.artist user %}"
+                                    href="javascript:nop()"
+                                    onClick="toggleFave({{ picture.artist.id }}, 'artist')"
+                                    title="Follow this artist"></a>
+                            {% endif %}
                             <a href="{% url "artist" dir_name=picture.artist.dir_name %}">{{ picture.artist.username }}</a>
                         </div>
                         {% if picture.folder %}
