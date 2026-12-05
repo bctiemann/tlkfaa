@@ -46,10 +46,28 @@ import mimetypes
 import os
 import requests
 
-from ratelimit.mixins import RatelimitMixin
+from django_ratelimit.decorators import ratelimit
 
 import logging
 logger = logging.getLogger(__name__)
+
+
+class RatelimitMixin:
+    """Class-based-view port of the RatelimitMixin removed in django-ratelimit 3.0."""
+    ratelimit_key = 'ip'
+    ratelimit_rate = None
+    ratelimit_method = ratelimit.ALL
+    ratelimit_block = False
+
+    def dispatch(self, *args, **kwargs):
+        cls = type(self)
+        return ratelimit(
+            group=f'{cls.__module__}.{cls.__qualname__}',
+            key=self.ratelimit_key,
+            rate=self.ratelimit_rate,
+            method=self.ratelimit_method,
+            block=self.ratelimit_block,
+        )(super().dispatch)(*args, **kwargs)
 
 THREE_MONTHS = 9000
 ONE_MONTH = 30
