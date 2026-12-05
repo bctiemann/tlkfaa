@@ -49,3 +49,22 @@ the TLKFAA's purpose as a learning platform and a place to establish and impleme
 fully realized.
 
 ## Setup ##
+
+
+## Tests ##
+The test suite uses pytest with pytest-django. Install the dev requirements, then run pytest from the repo root:
+
+    pip install -r requirements-dev.txt
+    pytest                  # full suite (builds a fresh SQLite test DB, ~10s of migrations)
+    pytest --reuse-db       # keep the test DB between runs; much faster
+    pytest fanart/tests/test_favorites.py -k race
+
+Tests use `tlkfaa/settings_test.py` (set in `pytest.ini`), which ignores `env.yaml` and points `MEDIA_ROOT` at a
+throwaway temp directory, so they behave the same on every machine and in CI. Pass `--create-db` after adding a
+migration if you're using `--reuse-db`.
+
+Conventions:
+- Write tests as Django `TestCase` classes in `<app>/tests/test_*.py`; use `setUpTestData` for shared data.
+- Build model instances with the factories in `fanart/tests/factories.py`.
+- Plain pytest functions are fine where `@pytest.mark.parametrize` helps (see `fanart/tests/test_smoke.py`).
+- Mark tests that rely on MySQL-only SQL with `@pytest.mark.mysql`; they're skipped on SQLite.

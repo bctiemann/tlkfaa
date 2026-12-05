@@ -500,7 +500,11 @@ DRAWPILE_CHANNEL_NAME = 'Sketcher Reborn'
 VERSION = '10.1.0'
 
 
-# Local overrides from env.yaml
-with open(os.path.join(BASE_DIR, 'env.yaml')) as f:
-    local_settings = yaml.load(f, Loader=yaml.FullLoader)
-globals().update(local_settings)
+# Local overrides from env.yaml. TLKFAA_ENV_FILE can point at a different
+# file, or be set to an empty string to skip local overrides entirely (the
+# test settings do this so tests never depend on a developer's env.yaml).
+ENV_FILE = os.environ.get('TLKFAA_ENV_FILE', os.path.join(BASE_DIR, 'env.yaml'))
+if ENV_FILE:
+    with open(ENV_FILE) as f:
+        local_settings = yaml.load(f, Loader=yaml.FullLoader)
+    globals().update(local_settings)
