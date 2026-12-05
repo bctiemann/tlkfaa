@@ -1,9 +1,11 @@
 stages:
   - test
 
+# kinli's runner uses the shell executor (jobs run directly on the FreeBSD
+# host, so there's no container image): build a throwaway virtualenv from
+# whichever Python 3 the host has installed.
 test:
   stage: test
-  image: python:3.11-slim
   variables:
     PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   cache:
@@ -14,8 +16,13 @@ test:
     paths:
       - .cache/pip
   script:
-    - pip install -r requirements-dev.txt
-    - pytest -ra
+    - PY=$(command -v python3.11 || command -v python3.12 || command -v python3.13 || command -v python3 || true)
+    - if [ -z "$PY" ]; then echo "No Python 3 interpreter found on the runner host" >&2; exit 1; fi
+    - echo "Using $PY ($($PY --version))"
+    - $PY -m venv .venv-ci
+    - .venv-ci/bin/pip install --upgrade pip
+    - .venv-ci/bin/pip install -r requirements-dev.txt
+    - .venv-ci/bin/pytest -ra
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
