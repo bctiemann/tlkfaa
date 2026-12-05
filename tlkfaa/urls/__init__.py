@@ -32,7 +32,7 @@ class MonthPathConverter:
 
 
 class FilenameConverter:
-    regex = '[\w,\s-]+\.[A-Za-z]{3,4}'
+    regex = r'[\w,\s-]+\.[A-Za-z]{3,4}'
 
     def to_python(self, value):
         return str(value)

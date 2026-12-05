@@ -32,7 +32,9 @@ class ContestsView(UserPaneMixin, ListView):
             type='global', date_start__lt=timezone.now(), is_active=True
         ).order_by('-date_created').first()
 
-        queryset = Contest.objects.filter(is_active=True).exclude(pk=self.current_contest.pk)
+        queryset = Contest.objects.filter(is_active=True)
+        if self.current_contest:
+            queryset = queryset.exclude(pk=self.current_contest.pk)
 
         self.sort_by = self.request.GET.get('sort_by', None)
         if self.sort_by not in ['artist', 'startdate', 'deadline']:

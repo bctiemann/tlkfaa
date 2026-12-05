@@ -10,3 +10,5 @@ database.db
 .DS_Store
 env.yaml
 env.prod.yaml
+.test-database.sqlite3
+.pytest_cache
